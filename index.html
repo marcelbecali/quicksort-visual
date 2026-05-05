@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Quick Sort Visual</title>
+
+<style>
+body {
+  font-family: Arial;
+  text-align: center;
+  background: #f5f5f5;
+}
+
+h2 {
+  margin-top: 10px;
+}
+
+canvas {
+  border: 1px solid black;
+  background: white;
+  width: 95%;
+  max-width: 1200px;
+}
+
+.controls {
+  margin: 10px;
+}
+
+button {
+  margin: 5px;
+  padding: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+input {
+  margin: 5px;
+}
+
+.info {
+  margin-top: 10px;
+  font-weight: bold;
+}
+</style>
+
+</head>
+
+<body>
+
+<h2>Visualização do Quick Sort</h2>
+
+<div class="controls">
+  Quantidade:
+  <input type="number" id="qtd" value="60" min="10" max="500">
+
+  Velocidade:
+  <input type="range" min="1" max="200" value="30"
+         onchange="delay=this.value">
+
+  <br>
+
+  <button onclick="gerar()">Gerar</button>
+  <button onclick="iniciar()">Ordenar</button>
+  <button onclick="pausar()">Pausar</button>
+  <button onclick="modoManual()">Modo Manual</button>
+  <button onclick="proximoPasso()">Próximo Passo</button>
+</div>
+
+<canvas id="canvas" height="400"></canvas>
+
+<div class="info" id="status">Pronto</div>
+<div class="info" id="ops">Comparações: 0 | Trocas: 0</div>
+
+<script>
+
+let dados = [];
+let delay = 30;
+
+let ordenando = false;
+let pausado = false;
+let manual = false;
+
+let pilha = [];
+
+let comparacoes = 0;
+let trocas = 0;
+
+
+// ----------- UTIL -----------
+function sleep(ms){
+  return new Promise(r => setTimeout(r, ms));
+}
+
+
+// ----------- GERAR -----------
+function gerar(){
+  let qtd = parseInt(document.getElementById("qtd").value);
+
+  if(qtd < 10 || qtd > 500){
+    status("Digite entre 10 e 500", "red");
+    return;
+  }
+
+  dados = Array.from({length:qtd}, () => Math.floor(Math.random()*300));
+
+  desenhar(dados, {});
+  status("Vetor gerado", "black");
+}
+
+
+// ----------- DESENHAR -----------
+function desenhar(arr, d = {}){
+  let canvas = document.getElementById("canvas");
+  let ctx = canvas.getContext("2d");
+
+  canvas.width = canvas.clientWidth;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  let largura = canvas.width / arr.length;
+
+  arr.forEach((v,i)=>{
+
+    let cor = "lightgray";
+
+    if(d.sublista && i >= d.sublista[0] && i <= d.sublista[1]) cor = "blue";
+    if(d.pivot === i) cor = "purple";
+    if(d.comparando === i) cor = "red";
+    if(d.fixo && d.fixo.includes(i)) cor = "green";
+
+    ctx.fillStyle = cor;
+
+    ctx.fillRect(i*largura, canvas.height - v, largura-1, v);
+  });
+}
+
+
+// ----------- STATUS -----------
+function status(msg, cor){
+  let s = document.getElementById("status");
+  s.innerText = msg;
+  s.style.color = cor;
+}
+
+
+// ----------- CONTADOR -----------
+function atualizarOps(){
+  document.getElementById("ops").innerText =
+    `Comparações: ${comparacoes} | Trocas: ${trocas}`;
+}
+
+
+// ----------- CONTROLES -----------
+function pausar(){
+  pausado = !pausado;
+
+  if(pausado){
+    status("Pausado", "orange");
+  } else {
+    status("Continuando...", "blue");
+    loop();
+  }
+}
+
+function iniciar(){
+  if(dados.length === 0) return;
+
+  manual = false;
+  ordenando = true;
+  pausado = false;
+
+  pilha = [[0, dados.length-1]];
+
+  comparacoes = 0;
+  trocas = 0;
+
+  status("Ordenando...", "blue");
+
+  loop();
+}
+
+function modoManual(){
+  if(dados.length === 0) return;
+
+  manual = true;
+  ordenando = true;
+  pausado = false;
+
+  pilha = [[0, dados.length-1]];
+
+  comparacoes = 0;
+  trocas = 0;
+
+  status("Modo manual ativo", "purple");
+}
+
+function proximoPasso(){
+  if(manual){
+    executarPasso();
+  }
+}
+
+
+// ----------- LOOP -----------
+async function loop(){
+  if(manual) return;
+
+  await executarPasso();
+
+  if(ordenando && !pausado){
+    await sleep(delay);
+    loop();
+  }
+}
+
+
+// ----------- PASSO -----------
+async function executarPasso(){
+
+  if(!ordenando) return;
+
+  if(pilha.length === 0){
+    desenhar(dados, {fixo: [...Array(dados.length).keys()]});
+    status("Finalizado ✔", "green");
+    ordenando = false;
+    return;
+  }
+
+  let [low, high] = pilha.pop();
+
+  if(low < high){
+    let p = await particao(low, high);
+
+    pilha.push([low, p-1]);
+    pilha.push([p+1, high]);
+  }
+
+  atualizarOps();
+}
+
+
+// ----------- PARTIÇÃO -----------
+async function particao(low, high){
+
+  let pivot = dados[high];
+  let i = low - 1;
+
+  for(let j = low; j < high; j++){
+
+    comparacoes++;
+
+    desenhar(dados, {
+      sublista: [low, high],
+      pivot: high,
+      comparando: j
+    });
+
+    await sleep(delay);
+
+    if(dados[j] < pivot){
+      i++;
+      [dados[i], dados[j]] = [dados[j], dados[i]];
+      trocas++;
+    }
+  }
+
+  [dados[i+1], dados[high]] = [dados[high], dados[i+1]];
+  trocas++;
+
+  desenhar(dados, {
+    sublista: [low, high],
+    pivot: i+1,
+    fixo: [i+1]
+  });
+
+  return i+1;
+}
+
+
+// ----------- INICIAR -----------
+gerar();
+
+</script>
+
+</body>
+</html>
